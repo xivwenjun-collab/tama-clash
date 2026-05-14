@@ -100,13 +100,15 @@ async function ensureInit() {
   if (!initPromise) {
     initPromise = (async () => {
       const client = getClient();
-      const statements = SCHEMA_SQL.split(/;\s*\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      for (const s of statements) {
-        await client.execute(s);
+      try {
+        // 一次性发完整段 schema，避免每个 cold start 多个 RTT
+        await client.executeMultiple(SCHEMA_SQL);
+        global.__tama_initialized = true;
+      } catch (e) {
+        // 让下次再试，不要把失败 promise 永久缓存
+        initPromise = null;
+        throw e;
       }
-      global.__tama_initialized = true;
     })();
   }
   await initPromise;
